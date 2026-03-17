@@ -1,0 +1,12 @@
+# Project-wide ignore rules
+**/node_modules
+**/dist
+**/.env
+**/*.log
+**/.DS_Store
+**/.vscode
+**/.idea
+
+# Specific to Backend/Prisma
+Backend_Traders/generated/prisma
+Backend_Traders/src/generated/prisma

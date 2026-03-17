@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  Int              @id @default(autoincrement())
+  username            String           @unique(map: "username") @db.VarChar(100)
+  password            String           @db.VarChar(255)
+  transactionPassword String?          @map("transaction_password") @db.VarChar(255)
+  fullName            String           @map("full_name") @db.VarChar(255)
+  mobile              String?          @db.VarChar(20)
+  role                UserRole         @default(TRADER)
+  status              UserStatus       @default(Active)
+  parentId            Int?             @map("parent_id")
+  balance             Decimal?         @default(0.0000) @db.Decimal(18, 4)
+  creditLimit         Decimal?         @default(0.0000) @map("credit_limit") @db.Decimal(18, 4)
+  exposureMultiplier  Int?             @default(1) @map("exposure_multiplier")
+  city                String?          @db.VarChar(100)
+  isDemo              Boolean?         @default(false) @map("is_demo")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt           DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamp(0)
+  broker_shares       broker_shares?
+  client_settings     client_settings?
+  ip_logins           ip_logins[]
+  user_documents      user_documents?
+  ZerodhaTokens       ZerodhaToken[]
+
+  @@index([parentId], map: "parent_id")
+  @@map("users")
+}
+
+model action_ledger {
+  id           Int      @id @default(autoincrement())
+  admin_id     Int
+  action_type  String   @db.VarChar(50)
+  target_table String?  @db.VarChar(50)
+  description  String?  @db.Text
+  timestamp    DateTime @default(now()) @db.Timestamp(0)
+}
+
+model broker_shares {
+  user_id               Int                           @id
+  share_pl_pct          Int?                          @default(0)
+  share_brokerage_pct   Int?                          @default(0)
+  share_swap_pct        Int?                          @default(0)
+  brokerage_type        broker_shares_brokerage_type? @default(Percentage)
+  trading_clients_limit Int?                          @default(10)
+  sub_brokers_limit     Int?                          @default(3)
+  users                 User                          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_shares_user")
+}
+
+model client_settings {
+  user_id                 Int      @id
+  allow_fresh_entry       Boolean? @default(true)
+  allow_orders_between_hl Boolean? @default(true)
+  trade_equity_units      Boolean? @default(false)
+  auto_close_at_m2m_pct   Int?     @default(90)
+  notify_at_m2m_pct       Int?     @default(70)
+  min_time_to_book_profit Int?     @default(120)
+  scalping_sl_enabled     Boolean? @default(false)
+  users                   User     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_settings_user")
+}
+
+model forensic_logs {
+  id         Int                     @id @default(autoincrement())
+  user_id    Int
+  event_type String                  @db.VarChar(50)
+  severity   forensic_logs_severity? @default(INFO)
+  details    String?                 @db.Text
+  ip_address String?                 @db.VarChar(45)
+  created_at DateTime                @default(now()) @db.Timestamp(0)
+}
+
+model global_configs {
+  id           Int      @id @default(autoincrement())
+  config_key   String   @unique(map: "config_key") @db.VarChar(100)
+  config_value String?  @db.Text
+  module       String?  @default("SYSTEM") @db.VarChar(50)
+  updated_at   DateTime @default(now()) @db.Timestamp(0)
+}
+
+model internal_transfers {
+  id           Int      @id @default(autoincrement())
+  from_user_id Int
+  to_user_id   Int
+  amount       Decimal  @db.Decimal(18, 4)
+  created_at   DateTime @default(now()) @db.Timestamp(0)
+}
+
+model ip_clusters {
+  id            Int                 @id @default(autoincrement())
+  ip_address    String              @unique(map: "ip_address") @db.VarChar(45)
+  user_count    Int?                @default(0)
+  status        ip_clusters_status? @default(WATCH)
+  last_detected DateTime            @default(now()) @db.Timestamp(0)
+}
+
+model ip_logins {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  username   String   @db.VarChar(100)
+  ip_address String   @db.VarChar(45)
+  user_agent String?  @db.Text
+  timestamp  DateTime @default(now()) @db.Timestamp(0)
+  users      User     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_ip_logins_user")
+
+  @@index([user_id], map: "user_id")
+}
+
+model ip_logs {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  ip_address String   @db.VarChar(45)
+  browser    String?  @db.VarChar(255)
+  os         String?  @db.VarChar(255)
+  location   String?  @db.VarChar(255)
+  is_proxy   Boolean? @default(false)
+  risk_score Int?     @default(0)
+  timestamp  DateTime @default(now()) @db.Timestamp(0)
+
+  @@index([ip_address], map: "ip_address")
+  @@index([user_id], map: "user_id")
+}
+
+model learning_center {
+  id         Int      @id @default(autoincrement())
+  title      String   @db.VarChar(255)
+  content    String   @db.LongText
+  category   String?  @default("General") @db.VarChar(100)
+  video_url  String?  @db.VarChar(255)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+}
+
+model ledger {
+  id            Int         @id @default(autoincrement())
+  user_id       Int
+  amount        Decimal     @db.Decimal(18, 4)
+  type          ledger_type
+  balance_after Decimal     @db.Decimal(18, 4)
+  remarks       String?     @db.Text
+  created_at    DateTime    @default(now()) @db.Timestamp(0)
+
+  @@index([user_id], map: "user_id")
+}
+
+model payment_requests {
+  id             Int                      @id @default(autoincrement())
+  user_id        Int
+  amount         Decimal                  @db.Decimal(18, 4)
+  type           payment_requests_type
+  status         payment_requests_status? @default(PENDING)
+  screenshot_url String?                  @db.VarChar(255)
+  admin_remarks  String?                  @db.Text
+  created_at     DateTime                 @default(now()) @db.Timestamp(0)
+}
+
+model scrip_data {
+  id         Int                @id @default(autoincrement())
+  symbol     String             @unique(map: "symbol") @db.VarChar(50)
+  lot_size   Int                @default(1)
+  margin_req Decimal            @default(100.0000) @db.Decimal(18, 4)
+  status     scrip_data_status? @default(OPEN)
+}
+
+model signals {
+  id          Int          @id @default(autoincrement())
+  symbol      String       @db.VarChar(50)
+  type        signals_type
+  entry_price Decimal?     @db.Decimal(18, 4)
+  target      Decimal?     @db.Decimal(18, 4)
+  stop_loss   Decimal?     @db.Decimal(18, 4)
+  message     String?      @db.Text
+  is_active   Boolean?     @default(true)
+  created_at  DateTime     @default(now()) @db.Timestamp(0)
+}
+
+model support_tickets {
+  id          Int                       @id @default(autoincrement())
+  user_id     Int
+  subject     String                    @db.VarChar(255)
+  message     String                    @db.Text
+  admin_reply String?                   @db.Text
+  priority    support_tickets_priority? @default(NORMAL)
+  status      support_tickets_status?   @default(PENDING)
+  created_at  DateTime                  @default(now()) @db.Timestamp(0)
+}
+
+model tickers {
+  id        Int      @id @default(autoincrement())
+  text      String   @db.Text
+  speed     Int?     @default(10)
+  is_active Boolean? @default(true)
+}
+
+model trades {
+  id           Int                @id @default(autoincrement())
+  user_id      Int
+  symbol       String             @db.VarChar(50)
+  type         trades_type
+  order_type   trades_order_type? @default(MARKET)
+  qty          Int
+  entry_price  Decimal            @db.Decimal(18, 4)
+  exit_price   Decimal?           @db.Decimal(18, 4)
+  stop_loss    Decimal?           @db.Decimal(18, 4)
+  target_price Decimal?           @db.Decimal(18, 4)
+  status       trades_status      @default(OPEN)
+  is_pending   Boolean?           @default(false)
+  entry_time   DateTime           @default(now()) @db.Timestamp(0)
+  exit_time    DateTime?          @db.Timestamp(0)
+  pnl          Decimal?           @default(0.0000) @db.Decimal(18, 4)
+  margin_used  Decimal?           @default(0.0000) @db.Decimal(18, 4)
+  trade_ip     String?            @db.VarChar(45)
+
+  @@index([status], map: "status")
+  @@index([user_id], map: "user_id")
+}
+
+model user_documents {
+  user_id        Int                        @id
+  pan_number     String?                    @db.VarChar(20)
+  pan_screenshot String?                    @db.VarChar(255)
+  aadhar_number  String?                    @db.VarChar(20)
+  aadhar_front   String?                    @db.VarChar(255)
+  aadhar_back    String?                    @db.VarChar(255)
+  bank_proof     String?                    @db.VarChar(255)
+  kyc_status     user_documents_kyc_status? @default(PENDING)
+  verified_at    DateTime?                  @db.Timestamp(0)
+  users          User                       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_kyc_user")
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  BROKER
+  TRADER
+}
+
+enum UserStatus {
+  Active
+  Inactive
+  Suspended
+}
+
+enum signals_type {
+  BUY
+  SELL
+}
+
+enum forensic_logs_severity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ip_clusters_status {
+  WATCH
+  BLOCKED
+  SAFE
+}
+
+enum ledger_type {
+  DEPOSIT
+  WITHDRAW
+  TRADE_PNL
+  BROKERAGE
+  SWAP
+}
+
+enum payment_requests_type {
+  DEPOSIT
+  WITHDRAW
+}
+
+enum trades_type {
+  BUY
+  SELL
+}
+
+enum broker_shares_brokerage_type {
+  Percentage
+  Fixed
+}
+
+enum payment_requests_status {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum scrip_data_status {
+  OPEN
+  CLOSED
+}
+
+enum trades_order_type {
+  MARKET
+  LIMIT
+  STOP_LOSS @map("STOP LOSS")
+}
+
+enum support_tickets_priority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum support_tickets_status {
+  PENDING
+  RESOLVED
+}
+
+enum user_documents_kyc_status {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum trades_status {
+  OPEN
+  CLOSED
+  CANCELLED
+  DELETED
+}
+
+model ZerodhaToken {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  accessToken  String   @map("access_token") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("zerodha_tokens")
+}
+
